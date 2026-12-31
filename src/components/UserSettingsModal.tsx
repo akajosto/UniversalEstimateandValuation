@@ -54,6 +54,7 @@ import {
 } from '../services/formatPreferences';
 import { STANDARD_TEMPLATES } from '../data/standardTemplates';
 import { currencyCode, COMMON_CURRENCIES } from '../services/currency';
+import { collectBackup, validateBackup, restoreBackup } from '../services/fullBackup';
 
 export type SettingsTabKey = 'general' | 'format' | 'templates' | 'precision' | 'headings' | 'user_estimate' | 'backups';
 
@@ -116,6 +117,55 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
 
   // Format Preferences State
   const [formatConfig, setFormatConfig] = useState<AppFormatConfig>(loadFormatPreferences);
+  const [dataLocation, setDataLocation] = useState<{ portable: boolean; profilePath: string; backupPath: string } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && activeTab === 'backups' && window.electronAPI?.getDataLocation) {
+      window.electronAPI.getDataLocation().then(setDataLocation).catch(() => setDataLocation(null));
+    }
+  }, [isOpen, activeTab]);
+
+  const handleSaveFullBackup = async () => {
+    if (!window.electronAPI?.saveFullBackup) {
+      showToast?.('Native backup saving is available in the Windows desktop executable.');
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const backup = await collectBackup();
+      const result = await window.electronAPI.saveFullBackup(JSON.stringify(backup, null, 2));
+      if (result.success) showToast?.(`Full backup saved: ${result.filePath}`);
+      else if (!result.canceled) throw new Error(result.error || 'Backup could not be saved.');
+    } catch (error) {
+      alert(`Backup failed: ${String(error)}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleRestoreFullBackup = async () => {
+    if (!window.electronAPI?.readFullBackup) {
+      showToast?.('Native backup restore is available in the Windows desktop executable.');
+      return;
+    }
+    if (!window.confirm('Restore a full UEV backup? Current projects, settings and takeoff drawings will be replaced.')) return;
+    setBackupBusy(true);
+    try {
+      const result = await window.electronAPI.readFullBackup();
+      if (result.canceled) return;
+      if (!result.success || !result.jsonText) throw new Error(result.error || 'Backup file could not be read.');
+      const checked = validateBackup(JSON.parse(result.jsonText));
+      if (!checked.ok) throw new Error(checked.error);
+      await restoreBackup(checked.backup);
+      alert('Backup restored successfully. UEV will now restart to load the restored data.');
+      window.location.reload();
+    } catch (error) {
+      alert(`Restore failed: ${String(error)}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -958,33 +1008,65 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
           {activeTab === 'backups' && (
             <div className="space-y-4">
               <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-900">
-                <strong>System Restore Checkpoints & Database Backups:</strong> Create snapshot checkpoints of zone rates, norms, and project BOQs to easily revert or restore system state at any point.
+                <strong>Portable data, settings and backups:</strong> UEV keeps its working profile outside the executable. Save complete backups to a folder you control and restore them whenever required.
+              </div>
+
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2">
+                <div className="flex items-center gap-2 font-bold text-emerald-950 text-xs">
+                  <ShieldCheck className="w-4 h-4" />
+                  Portable data location
+                </div>
+                <p className="text-[11px] text-emerald-900">
+                  {dataLocation?.portable
+                    ? 'Portable mode is active. Settings, projects and takeoff database are stored alongside the portable executable.'
+                    : 'Data location is managed by the desktop runtime. In portable mode this will be stored alongside the portable executable.'}
+                </p>
+                {dataLocation && (
+                  <div className="space-y-1 text-[10px] font-mono break-all text-slate-700 bg-white/80 rounded-lg p-2 border border-emerald-100">
+                    <div><strong>Application profile:</strong> {dataLocation.profilePath}</div>
+                    <div><strong>Default backup folder:</strong> {dataLocation.backupPath}</div>
+                  </div>
+                )}
+                {!dataLocation && <p className="text-[10px] text-slate-500">Location details appear when running the Windows executable.</p>}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                  <div className="font-bold text-slate-900 text-xs flex items-center gap-2">
+                    <Download className="w-4 h-4 text-emerald-600" /> Save complete backup
+                  </div>
+                  <p className="text-[11px] text-slate-500">Exports projects, rates, commercial records, application settings, custom templates and takeoff drawings into one backup file.</p>
+                  <button type="button" disabled={backupBusy} onClick={handleSaveFullBackup} className="w-full px-3 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold">
+                    {backupBusy ? 'Please wait…' : 'Save Full Backup'}
+                  </button>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                  <div className="font-bold text-slate-900 text-xs flex items-center gap-2">
+                    <Upload className="w-4 h-4 text-blue-600" /> Restore complete backup
+                  </div>
+                  <p className="text-[11px] text-slate-500">Select a previously saved UEV backup. The current data will be replaced after confirmation.</p>
+                  <button type="button" disabled={backupBusy} onClick={handleRestoreFullBackup} className="w-full px-3 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold">
+                    {backupBusy ? 'Please wait…' : 'Restore Full Backup'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600">
+                <strong>Important:</strong> Keep backup files on a separate drive or cloud-synced folder as well as beside the application. Do not keep your only backup on the same USB drive as the portable executable.
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-amber-100 text-amber-800 rounded-xl">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
+                  <div className="p-2.5 bg-amber-100 text-amber-800 rounded-xl"><ShieldCheck className="w-5 h-5" /></div>
                   <div>
                     <span className="font-bold text-slate-900 block text-xs">Restore Point & System Checkpoints Manager</span>
-                    <span className="text-[11px] text-slate-500 block mt-0.5">
-                      Manage saved system snapshots, create manual checkpoints, or export/import backup JSON files.
-                    </span>
+                    <span className="text-[11px] text-slate-500 block mt-0.5">Manage in-app checkpoints for selected system data.</span>
                   </div>
                 </div>
-
                 <div className="pt-3 border-t border-slate-200 flex justify-end">
                   {onOpenRestoreModal && (
-                    <button
-                      onClick={() => {
-                        onClose();
-                        onOpenRestoreModal();
-                      }}
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs shadow flex items-center gap-2 transition cursor-pointer"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-amber-400" />
-                      Open Restore Checkpoints Manager
+                    <button onClick={() => { onClose(); onOpenRestoreModal(); }} className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs shadow flex items-center gap-2 transition cursor-pointer">
+                      <ShieldCheck className="w-4 h-4 text-amber-400" /> Open Restore Checkpoints Manager
                     </button>
                   )}
                 </div>
