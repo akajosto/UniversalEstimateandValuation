@@ -6,6 +6,7 @@ export const BACKUP_VERSION = 1;
 /** never written to a backup file (a password or a bookkeeping value) */
 const EXCLUDED_KEYS = new Set(['uev_initiation_lock_pwd_v1', 'uev_last_backup_at']);
 export const LAST_BACKUP_KEY = 'uev_last_backup_at';
+const isBackupKey = (key: string) => key.startsWith('uev_') || key.startsWith('CIVIL_ESTIMATE_');
 
 type PackedSheet = Omit<TakeoffSheet, 'data'> & { data_b64: string };
 export interface FullBackup {
@@ -34,7 +35,7 @@ export function base64ToArrayBuffer(b64: string): ArrayBuffer {
 
 export function buildBackup(entries: Record<string, string>, sheets: TakeoffSheet[]): FullBackup {
   const local: Record<string, string> = {};
-  Object.entries(entries).forEach(([k, v]) => { if (k.startsWith('uev_') && !EXCLUDED_KEYS.has(k)) local[k] = v; });
+  Object.entries(entries).forEach(([k, v]) => { if (isBackupKey(k) && !EXCLUDED_KEYS.has(k)) local[k] = v; });
   let projects = 0, items = 0;
   try {
     const arr = JSON.parse(local['uev_projects_v1'] || '[]');
@@ -58,7 +59,7 @@ export function validateBackup(obj: unknown): { ok: true; backup: FullBackup } |
   if (typeof b.version !== 'number' || b.version > BACKUP_VERSION) return { ok: false, error: 'This backup was made by a newer version of the app. Update the app first.' };
   if (!b.local_storage || typeof b.local_storage !== 'object') return { ok: false, error: 'The backup has no data section.' };
   for (const [k, v] of Object.entries(b.local_storage)) {
-    if (!k.startsWith('uev_') || typeof v !== 'string') return { ok: false, error: `The backup contains an unexpected entry (${k}).` };
+    if (!isBackupKey(k) || typeof v !== 'string') return { ok: false, error: `The backup contains an unexpected entry (${k}).` };
     if (k !== 'uev_active_project_id_v1' && k !== 'uev_selected_fy_v1' && k !== 'uev_current_fy_v1') {
       try { JSON.parse(v); } catch { /* some keys hold plain strings: only reject clearly broken JSON objects/arrays */ if (/^[[{]/.test(v)) return { ok: false, error: `The backup data for "${k}" is damaged.` }; }
     }
@@ -71,7 +72,7 @@ export async function collectBackup(): Promise<FullBackup> {
   const entries: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)!;
-    if (k.startsWith('uev_')) entries[k] = localStorage.getItem(k) || '';
+    if (isBackupKey(k)) entries[k] = localStorage.getItem(k) || '';
   }
   return buildBackup(entries, await listAllSheets());
 }
@@ -89,7 +90,7 @@ export function downloadBackup(b: FullBackup, label = 'uev_backup') {
 export async function restoreBackup(b: FullBackup): Promise<void> {
   // remove current app data first so nothing stale is left behind
   const old: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith('uev_') && !EXCLUDED_KEYS.has(k)) old.push(k); }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (isBackupKey(k) && !EXCLUDED_KEYS.has(k)) old.push(k); }
   old.forEach((k) => localStorage.removeItem(k));
   Object.entries(b.local_storage).forEach(([k, v]) => localStorage.setItem(k, v));
   await replaceAllSheets(b.takeoff_sheets.map(({ data_b64, ...rest }) => ({ ...rest, data: base64ToArrayBuffer(data_b64) }) as TakeoffSheet));
