@@ -4,6 +4,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   platform: process.platform,
   
+  // Native backup and restore dialogs (JSON content only crosses the IPC boundary).
+  saveFullBackup: (jsonText) => ipcRenderer.invoke('desktop:save-full-backup', jsonText),
+  readFullBackup: () => ipcRenderer.invoke('desktop:read-full-backup'),
+  getDataLocation: () => ipcRenderer.invoke('desktop:get-data-location'),
+
   // Save buffer to temporary file and launch MS Excel / LibreOffice / OnlyOffice
   saveAndOpenXlsx: (fileName, buffer) => {
     return ipcRenderer.invoke('desktop:save-and-open-xlsx', { fileName, buffer });
