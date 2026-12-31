@@ -35,14 +35,14 @@ jobs:
         run: npm ci
 
       - name: Build Windows desktop application
-        run: npm run desktop:build -- --win --x64
+        run: npm run desktop:build -- --win --x64 --publish never
 
-      - name: Verify executable outputs
+      - name: Verify installer and portable executable outputs
         shell: pwsh
         run: |
           $files = Get-ChildItem -Path "dist-desktop" -Filter "*.exe" -File
-          if (-not $files -or $files.Count -lt 1) {
-            throw "No Windows .exe files were produced."
+          if (-not $files -or $files.Count -lt 2) {
+            throw "Expected both the installer and portable .exe outputs; found $($files.Count)."
           }
           $files | Select-Object Name, Length
 
