@@ -1,0 +1,58 @@
+name: Build Windows Executable
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - packaging/windows-executable
+    paths:
+      - "src/**"
+      - "electron/**"
+      - "public/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - ".github/workflows/windows-executable.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build Windows desktop application
+        run: npm run desktop:build -- --win --x64
+
+      - name: Verify executable outputs
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path "dist-desktop" -Filter "*.exe" -File
+          if (-not $files -or $files.Count -lt 1) {
+            throw "No Windows .exe files were produced."
+          }
+          $files | Select-Object Name, Length
+
+      - name: Upload Windows installers and portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Universal-Estimating-Valuation-Windows-x64
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.blockmap
+            dist-desktop/latest.yml
+          if-no-files-found: error
+          retention-days: 30
