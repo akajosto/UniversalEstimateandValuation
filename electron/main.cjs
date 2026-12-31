@@ -16,6 +16,7 @@ if (portableRoot) {
   fs.mkdirSync(profileDir, { recursive: true });
   fs.mkdirSync(path.join(portableDataRoot, 'Backups'), { recursive: true });
   app.setPath('userData', profileDir);
+  app.setPath('sessionData', profileDir);
 }
 
 function createWindow() {
