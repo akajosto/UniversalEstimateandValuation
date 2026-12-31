@@ -1,5 +1,6 @@
 name: Build Windows Executable
 # Keep packaging gated on automated tests and TypeScript validation.
+# Rebuild after the PDF.js portable-loading fix.
 
 on:
   workflow_dispatch:
