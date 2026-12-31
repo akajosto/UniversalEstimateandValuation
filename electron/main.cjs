@@ -7,6 +7,17 @@ let mainWindow;
 let fileWatcher = null;
 let currentWatchedFile = null;
 
+// Portable mode: keep the Chromium profile (localStorage + IndexedDB) beside the
+// portable executable, not in the Windows Registry or the user's roaming profile.
+const portableRoot = process.env.PORTABLE_EXECUTABLE_DIR;
+if (portableRoot) {
+  const portableDataRoot = path.join(portableRoot, 'UEV_Data');
+  const profileDir = path.join(portableDataRoot, 'Profile');
+  fs.mkdirSync(profileDir, { recursive: true });
+  fs.mkdirSync(path.join(portableDataRoot, 'Backups'), { recursive: true });
+  app.setPath('userData', profileDir);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1366,
@@ -44,6 +55,56 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 }
+
+// Native full-backup file operations. Files are written only after the user
+// chooses a location; portable mode defaults to UEV_Data/Backups beside the EXE.
+function getDefaultBackupDirectory() {
+  const root = process.env.PORTABLE_EXECUTABLE_DIR
+    ? path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'UEV_Data', 'Backups')
+    : path.join(app.getPath('documents'), 'UEV Backups');
+  fs.mkdirSync(root, { recursive: true });
+  return root;
+}
+
+ipcMain.handle('desktop:save-full-backup', async (_event, jsonText) => {
+  try {
+    if (typeof jsonText !== 'string' || jsonText.length === 0) throw new Error('Backup content is empty.');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save UEV Full Backup',
+      defaultPath: path.join(getDefaultBackupDirectory(), `UEV_Full_Backup_${stamp}.uevbackup.json`),
+      filters: [{ name: 'UEV Full Backup', extensions: ['json'] }]
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    JSON.parse(jsonText); // refuse to write malformed JSON
+    fs.writeFileSync(result.filePath, jsonText, 'utf8');
+    return { success: true, filePath: result.filePath };
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
+});
+
+ipcMain.handle('desktop:read-full-backup', async () => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Restore UEV Full Backup',
+      defaultPath: getDefaultBackupDirectory(),
+      properties: ['openFile'],
+      filters: [{ name: 'UEV Full Backup', extensions: ['json', 'uevbackup'] }]
+    });
+    if (result.canceled || !result.filePaths.length) return { canceled: true };
+    const filePath = result.filePaths[0];
+    return { success: true, filePath, jsonText: fs.readFileSync(filePath, 'utf8') };
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
+});
+
+ipcMain.handle('desktop:get-data-location', () => ({
+  portable: Boolean(portableRoot),
+  profilePath: app.getPath('userData'),
+  backupPath: getDefaultBackupDirectory()
+}));
 
 // Register IPC handlers for Office/Excel integration
 ipcMain.handle('desktop:save-and-open-xlsx', async (event, { fileName, buffer }) => {
