@@ -7,6 +7,7 @@ on:
       - packaging/windows-executable
     paths:
       - "src/**"
+      - "tests/**"
       - "electron/**"
       - "public/**"
       - "package.json"
@@ -33,6 +34,12 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Type-check application
+        run: npm run lint
 
       - name: Build Windows desktop application
         run: npm run desktop:build -- --win --x64 --publish never
