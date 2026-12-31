@@ -1028,6 +1028,9 @@ declare global {
       initComAutomation?: () => Promise<ComAutomationStatus>;
       readComCellData?: (cellRef: string) => Promise<{ success: boolean; data?: ComCellData; error?: string }>;
       writeComCellData?: (data: ComCellData) => Promise<{ success: boolean; error?: string }>;
+      saveFullBackup?: (jsonText: string) => Promise<{ success?: boolean; canceled?: boolean; filePath?: string; error?: string }>;
+      readFullBackup?: () => Promise<{ success?: boolean; canceled?: boolean; filePath?: string; jsonText?: string; error?: string }>;
+      getDataLocation?: () => Promise<{ portable: boolean; profilePath: string; backupPath: string }>;
     };
   }
 }

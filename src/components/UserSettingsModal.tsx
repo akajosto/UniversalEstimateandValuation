@@ -156,7 +156,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       if (result.canceled) return;
       if (!result.success || !result.jsonText) throw new Error(result.error || 'Backup file could not be read.');
       const checked = validateBackup(JSON.parse(result.jsonText));
-      if (!checked.ok) throw new Error(checked.error);
+      if (checked.ok === false) throw new Error(checked.error);
       await restoreBackup(checked.backup);
       alert('Backup restored successfully. UEV will now restart to load the restored data.');
       window.location.reload();
