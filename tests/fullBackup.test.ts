@@ -8,12 +8,13 @@ describe('full backup', () => {
     uev_contract_v1: JSON.stringify({ retention_percent: 7 }),
     uev_initiation_lock_pwd_v1: 'secret',
     uev_last_backup_at: '123',
+    CIVIL_ESTIMATE_USER_CUSTOM_TEMPLATES_V1: JSON.stringify([{ id: 'custom-1' }]),
     other_app_key: 'x',
   };
   it('keeps uev data, never the password or foreign keys, and counts the content', () => {
     const b = buildBackup(entries, [sheet]);
-    expect(Object.keys(b.local_storage).sort()).toEqual(['uev_contract_v1', 'uev_projects_v1']);
-    expect(b.summary).toMatchObject({ projects: 2, items: 4, takeoff_sheets: 1, keys: 2 });
+    expect(Object.keys(b.local_storage).sort()).toEqual(['CIVIL_ESTIMATE_USER_CUSTOM_TEMPLATES_V1', 'uev_contract_v1', 'uev_projects_v1']);
+    expect(b.summary).toMatchObject({ projects: 2, items: 4, takeoff_sheets: 1, keys: 3 });
   });
   it('round-trips drawing bytes through base64', () => {
     const b = buildBackup(entries, [sheet]);
