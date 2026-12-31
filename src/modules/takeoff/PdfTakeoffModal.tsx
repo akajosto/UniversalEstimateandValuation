@@ -3,6 +3,7 @@ import {
   X, Upload, Ruler, Hexagon, Hash, MousePointer2, Crosshair, ZoomIn, ZoomOut, Trash2, Send,
   ChevronLeft, ChevronRight, RefreshCw, Maximize,
 } from 'lucide-react';
+import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   Pt, TakeoffMeasurement, TakeoffSheet, TakeoffToolType, UNIT_TO_M,
@@ -120,7 +121,6 @@ export const PdfTakeoffModal: React.FC<Props> = ({ isOpen, onClose, mode, projec
             },
           });
         } else {
-          const pdfjs = await import('pdfjs-dist');
           pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
           const pdf = await pdfjs.getDocument({ data: new Uint8Array(sheet.data.slice(0)) }).promise;
           if (cancelled) return;
